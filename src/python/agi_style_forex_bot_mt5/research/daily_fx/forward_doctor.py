@@ -40,6 +40,7 @@ PLAN_FILE = Path("docs/research/daily_fx_value_forward_v1/plan.json")
 MAX_PRICE_AGE_DAYS = 4  # a Friday bar is still current on Monday and Tuesday
 MAX_ROUTINE_AGE_HOURS = 30  # the task runs every day
 TIMEFRAME_D1 = 16408  # MetaTrader5.TIMEFRAME_D1
+WAIT_REASONS = ("LEVELS_INVALID", "SPREAD_TOO_WIDE")  # retried by the next routine
 
 
 @dataclass(frozen=True)
@@ -162,7 +163,11 @@ def check_routine(runtime: Path, now: datetime) -> list[Check]:
                             "Activa la demo (scripts\\enable_demo_trading.ps1) y corrige los fallos de arriba."))
     else:
         problems = [item.get("reason", "") for item in demo.get("failed", []) + demo.get("skipped", [])]
-        ok = bool(demo.get("released")) and not demo.get("failed")
+        # A paper trade left out for a limit or a missing symbol needs attention; a price beyond the levels or a
+        # wide spread only waits for the next run, and a position the bot does not own is left alone.
+        blocked = [item for item in demo.get("skipped", []) if "trade_id" in item
+                   and not str(item.get("reason", "")).startswith(WAIT_REASONS)]
+        ok = bool(demo.get("released")) and not demo.get("failed") and not blocked
         detail = (f"{demo.get('code')}: {demo.get('detail', '')} · abiertas {len(demo.get('opened', []))} · "
                   f"cerradas {len(demo.get('closed', []))}" + (f" · avisos: {'; '.join(problems)[:300]}"
                                                                if problems else ""))

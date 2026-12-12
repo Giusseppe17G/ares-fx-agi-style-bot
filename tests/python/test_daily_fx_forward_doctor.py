@@ -143,3 +143,19 @@ def test_the_cli_exits_non_zero_while_something_needs_fixing(tmp_path, monkeypat
     assert code == 1 and "Qué hacer" in capsys.readouterr().out
     assert forward_doctor.main(["enable-demo", "--config", str(config)]) == 0
     assert load_config(config).demo_execution_enabled
+
+
+@pytest.mark.parametrize("skipped, ok", [
+    ([{"trade_id": "t", "reason": "MAX_OPEN_RISK"}], False),
+    ([{"trade_id": "t", "reason": "SYMBOL_UNAVAILABLE"}], False),
+    ([{"trade_id": "t", "reason": "SPREAD_TOO_WIDE"}], True),
+    ([{"trade_id": "t", "reason": "LEVELS_INVALID: the price is beyond"}], True),
+    ([{"ticket": 9, "symbol": "EURUSD", "reason": "UNKNOWN_POSITION: left untouched"}], True),
+])
+def test_a_paper_trade_the_demo_left_out_is_reported_unless_it_only_waits(tmp_path, skipped, ok):
+    routine = _good_routine()
+    routine["steps"]["demo"]["skipped"] = skipped
+    project, worktree, config = _project(
+        tmp_path, f"DEMO_EXECUTION_ENABLED=True\nALLOWED_ACCOUNT_LOGINS={LOGIN}\n", routine)
+    checks = {check.name: check for check in run_checks(project, config, worktree, DoctorMT5(), NOW)}
+    assert checks["Paso demo"].ok is ok
