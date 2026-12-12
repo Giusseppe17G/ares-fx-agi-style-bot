@@ -276,6 +276,31 @@ def demo_messages(run: Any, day: str) -> list[Message]:
     return messages
 
 
+def daily_status_message(book: TradeBook, day: str, demo: Any | None, demo_enabled: bool) -> Message:
+    """One status message per day, so a quiet book still shows the bot is alive and what it holds."""
+
+    held = book.open()
+    lines = [f"📋 Estado diario {_day(day)} · datos hasta {_day(book.through_day)}",
+             f"{PAPER.capitalize()}: {len(held)} posiciones abiertas" + (": " if held else "")
+             + " · ".join(f"{_side(trade)} {trade.symbol} {_number(trade.pips, 0)} pips" for trade in held)]
+    state = ("off" if not demo_enabled else "none" if demo is None
+             else f"blocked-{demo.code}" if not demo.released else f"on-{len(demo.holding)}")
+    if not demo_enabled:
+        lines.append(f"{DEMO}: DESACTIVADA. No se abren operaciones en la cuenta demo. "
+                     "Para activarla ejecuta scripts\\enable_demo_trading.ps1 en el servidor.")
+    elif demo is None:
+        lines.append(f"{DEMO}: no se ejecutó en esta rutina (mira las alertas).")
+    elif not demo.released:
+        lines.append(f"{DEMO}: BLOQUEADA · {demo.code}: {demo.detail}")
+    else:
+        lines.append(f"{DEMO}: activa · {len(demo.holding)} posiciones del bot abiertas · hoy abrió "
+                     f"{len(demo.opened)} y cerró {len(demo.closed)}")
+    lines.append("Las posiciones cambian en los rebalanceos (cada 21 días hábiles) o al tocar stop loss / take profit.")
+    lines.append(DISCLAIMER)
+    # A second run the same day sends a new status only when the demo state changed (say, just enabled).
+    return Message(f"forward:daily:{day}:{state}", "daily", day, 8, "\n".join(lines))
+
+
 def alert_message(code: str, detail: str = "", on: str | None = None) -> Message:
     day = on or datetime.now(timezone.utc).strftime("%Y-%m-%d")
     action = ALERT_ACTIONS.get(code, "Revisa la salida de la rutina.")

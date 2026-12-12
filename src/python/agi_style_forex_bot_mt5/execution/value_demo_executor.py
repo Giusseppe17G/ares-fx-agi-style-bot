@@ -75,10 +75,12 @@ class DemoRun:
     modified: list[dict[str, Any]] = field(default_factory=list)
     skipped: list[dict[str, Any]] = field(default_factory=list)
     failed: list[dict[str, Any]] = field(default_factory=list)
+    holding: list[str] = field(default_factory=list)  # paper trade ids with an open demo position after the run
 
     def to_dict(self) -> dict[str, Any]:
         return {"released": self.released, "code": self.code, "detail": self.detail, "opened": self.opened,
-                "closed": self.closed, "modified": self.modified, "skipped": self.skipped, "failed": self.failed}
+                "closed": self.closed, "modified": self.modified, "skipped": self.skipped, "failed": self.failed,
+                "holding": self.holding}
 
 
 class DemoJournal:
@@ -221,6 +223,7 @@ class ValueDemoExecutor:
             if trade_id not in records:
                 self._open(run, trade)
         self.journal.save()
+        run.holding = sorted(trade_id for trade_id, record in records.items() if record.get("status") == "OPEN")
         return run
 
     def _remember_day(self, account: Any) -> None:
