@@ -374,13 +374,19 @@ def test_the_routine_mirrors_the_book_on_a_demo_account_only_when_enabled(tmp_pa
     client = FakeMT5()
     off = run_routine(paths, runner=_Fake(), now=NOW, notifier=quiet, demo_client=client)
     assert "demo" not in off["steps"] and client.sent == [] and off["execution_authorized"] is False
+    preview = paths.runtime / "telegram_messages.txt"
+    assert "Estado diario" in preview.read_text(encoding="utf-8")
+    assert "DESACTIVADA" in preview.read_text(encoding="utf-8")  # a book that never trades is never silent
     paths.config.write_text(f"DEMO_EXECUTION_ENABLED=True\nALLOWED_ACCOUNT_LOGINS={LOGIN}\n")
     real = FakeMT5(trade_mode=2)
     blocked = run_routine(paths, runner=_Fake(), now=NOW, notifier=quiet, demo_client=real)
     assert blocked["steps"]["demo"]["code"] == "REAL_ACCOUNT_BLOCKED" and real.sent == []
     assert blocked["exit_code"] == 2
+    assert "BLOQUEADA · REAL_ACCOUNT_BLOCKED" in preview.read_text(encoding="utf-8")
     demo = run_routine(paths, runner=_Fake(), now=NOW, notifier=quiet, demo_client=client)
     step = demo["steps"]["demo"]
     assert step["released"] and demo["execution_authorized"] is True
     assert len(step["opened"]) + len(step["skipped"]) + len(step["failed"]) >= 1
     assert all(order["sl"] and order["tp"] for order in client.sent if order["action"] == 1 and "position" not in order)
+    assert sorted(step["holding"]) == sorted(item["trade_id"] for item in step["opened"])
+    assert "posiciones del bot abiertas" in preview.read_text(encoding="utf-8")

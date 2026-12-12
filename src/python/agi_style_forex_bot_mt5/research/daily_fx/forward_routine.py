@@ -40,8 +40,9 @@ Exit codes:
   on the next run.
 
 ``--test-telegram`` only sends a test message (exit 0 if it arrived, 4 if
-not). The configuration must keep ``DEMO_ONLY=True``. Nothing here reads an
-account or sends an order.
+not). The configuration must keep ``DEMO_ONLY=True``. Orders reach the demo
+account only through ``ValueDemoExecutor`` when ``DEMO_EXECUTION_ENABLED=True``
+(decision 2026-10-30); ``forward_doctor check`` says why it did not trade.
 """
 
 from __future__ import annotations
@@ -65,7 +66,8 @@ from ...telemetry.telegram_notifier import TelegramNotifier
 from ..trial_registry import TrialLedger
 from .data import WORLD_BANK_COUNTRIES, load_worldbank_inflation
 from .forward import load_broker_daily, read_inflation_supplement
-from .forward_telegram import Message, alert_message, build_messages, check_message, deliver, demo_messages
+from .forward_telegram import (Message, alert_message, build_messages, check_message, daily_status_message, deliver,
+                               demo_messages)
 from .forward_trades import ReportUnavailable, rebuild_trades
 from .plans import value_forward_v1
 
@@ -225,6 +227,13 @@ def _demo_execution(paths: RoutinePaths, book: Any, client: Any | None) -> Any:
             client.shutdown()
 
 
+def _demo_enabled(paths: RoutinePaths) -> bool:
+    try:
+        return bool(load_config(paths.config).demo_execution_enabled)
+    except (OSError, ValueError):
+        return False
+
+
 def run_routine(paths: RoutinePaths, *, python: str = sys.executable, runner: Runner = subprocess_runner,
                 now: datetime | None = None, skip_mt5: bool = False, telegram: bool = False,
                 notifier: Any | None = None, pause_seconds: float = 3.0,
@@ -333,6 +342,7 @@ def _run_steps(paths: RoutinePaths, python: str, runner: Runner, now: datetime, 
             summary["report"] = {"unavailable": type(error).__name__}
             alert("REPORT_FAILED", f"{type(error).__name__}: {error}")
             exit_code = exit_code or 2
+    demo = None
     if book is not None and exit_code == 0 and not skip_mt5:
         try:
             demo = _demo_execution(paths, book, demo_client)
@@ -345,6 +355,8 @@ def _run_steps(paths: RoutinePaths, python: str, runner: Runner, now: datetime, 
         except Exception as error:  # nothing is retried blindly; the journal holds what was sent
             alert("DEMO_EXECUTION_FAILED", f"{type(error).__name__}: {error}")
             exit_code = exit_code or 2
+    if book is not None and not book.daily_returns.empty:
+        messages.append(daily_status_message(book, day, demo, _demo_enabled(paths)))
     try:
         notifier = notifier if notifier is not None else _notifier(paths, telegram)
         summary["telegram"] = deliver([*messages, *alerts], notifier,

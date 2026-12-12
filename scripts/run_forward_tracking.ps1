@@ -12,9 +12,10 @@ param(
     [switch]$TestTelegram
 )
 
-# Weekly routine of the forward paper tracking (research only, no orders):
-# export the 9 pairs, capture the broker swap, download new inflation when due,
-# run the tracker from the frozen worktree and write the Telegram report.
+# Routine of the forward value book: export the 9 pairs, capture the broker
+# swap, download new inflation when due, run the tracker from the frozen
+# worktree, mirror the book on the demo account (only when
+# DEMO_EXECUTION_ENABLED=True) and send the Telegram messages.
 # Exit codes: 0 done, 2 stopped (the alert says why), 3 MT5 unavailable,
 # 4 a Telegram message was not sent (retried on the next run).
 $ErrorActionPreference = "Stop"
@@ -42,7 +43,15 @@ $logDir = Join-Path $repoRoot "data\logs\forward"
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $log = Join-Path $logDir "routine-$(Get-Date -Format yyyyMMdd-HHmmss).log"
 
+# setx only reaches new sessions; read the Telegram variables from the user scope when missing.
+foreach ($name in @("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")) {
+    if (-not [Environment]::GetEnvironmentVariable($name, "Process")) {
+        $value = [Environment]::GetEnvironmentVariable($name, "User")
+        if ($value) { [Environment]::SetEnvironmentVariable($name, $value, "Process") }
+    }
+}
 $env:PYTHONPATH = "src/python"
+$env:PYTHONIOENCODING = "utf-8"
 $arguments = @(
     "-m", "agi_style_forex_bot_mt5.research.daily_fx.forward_routine",
     "--project", $repoRoot,

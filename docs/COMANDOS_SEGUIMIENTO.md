@@ -2,8 +2,8 @@
 
 Lista corta para copiar y pegar en PowerShell. La explicacion completa esta
 en `docs/GUIA_DE_USO.md` (seccion 12); el plan congelado, en
-`docs/research/daily-fx-value-forward-v1.md`. Nada de esto envia ordenes: los
-mensajes de Telegram describen operaciones en papel.
+`docs/research/daily-fx-value-forward-v1.md`. Solo la seccion 7 envia
+ordenes, y solo a una cuenta demo; el resto describe operaciones en papel.
 
 - Primer dia que cuenta: **2026-10-26**.
 - Codigo fijo del seguimiento: commit `a81a4ca03c892d07b6d065c155e7b727bf7371bd`.
@@ -164,24 +164,57 @@ Con la opcion B:
 - Usar una cuenta real: el seguimiento es solo en papel y un `CONFIRMED` no
   activa nada.
 
-## 7. Demo automatica en MT5 (opcional)
+## 7. Demo automatica en MT5
 
-El bot puede copiar el libro en papel en tu cuenta **demo**: abre y cierra
-las ordenes con su stop loss, su take profit y el lote calculado segun tu
-capital. La cuenta real queda siempre bloqueada. Decision:
+El bot copia el libro en papel en tu cuenta **demo**: abre y cierra las
+ordenes con su stop loss, su take profit y el lote calculado segun tu capital.
+La cuenta real queda siempre bloqueada. Decision:
 `docs/decisions/2026-10-30-demo-execution-value-book.md`.
 
-1. En MT5, activa el boton **Algo Trading**: debe quedar en verde.
-2. Anade estas dos lineas a `C:\ares-config\bot.ini`, cambiando el numero por
-   el login de tu cuenta demo. El bot comprueba que la cuenta sea demo; con una
-   cuenta real se niega.
+Con MT5 abierto en la cuenta demo y el boton **Algo Trading** en verde, un
+solo comando lo deja todo listo:
 
 ```powershell
-Add-Content C:\ares-config\bot.ini "DEMO_EXECUTION_ENABLED=True"
-Add-Content C:\ares-config\bot.ini "ALLOWED_ACCOUNT_LOGINS=<login de tu demo>"
+cd C:\ares-fx-agi-style-bot
+git pull
+powershell -ExecutionPolicy Bypass -File scripts\enable_demo_trading.ps1
 ```
 
-3. Corre la rutina. Cada orden enviada o rechazada llega a Telegram como
-   "DEMO MT5", y queda registrada en `data\runtime\forward\demo`.
+Ese script:
+
+1. escribe `DEMO_EXECUTION_ENABLED=True` y el login de la cuenta conectada
+   en `C:\ares-config\bot.ini` (guarda una copia `.bak-...`; con una cuenta
+   real se niega);
+2. registra la tarea diaria `AresForwardTracking` (10:00) con Telegram;
+3. corre la rutina en ese momento: las posiciones abiertas del libro en papel
+   se abren en la demo;
+4. muestra el diagnostico.
+
+Cada orden enviada o rechazada llega a Telegram como "DEMO MT5" y queda
+registrada en `data\runtime\forward\demo`. Cada dia llega ademas un
+"Estado diario" con las posiciones en papel, las de la demo y si la demo esta
+activa, bloqueada o desactivada.
 
 Para apagarla, cambia la linea a `DEMO_EXECUTION_ENABLED=False`.
+
+## 8. "El bot no abre operaciones": diagnostico en un comando
+
+```powershell
+cd C:\ares-fx-agi-style-bot
+powershell -ExecutionPolicy Bypass -File scripts\check_bot.ps1
+```
+
+Solo lee; no cambia nada ni envia ordenes. Revisa la tarea programada, el
+final del ultimo log, la configuracion, MT5 (cuenta demo, login autorizado,
+Algo Trading), la antiguedad de los precios D1 de los 9 pares, la ultima
+rutina y su paso demo, y las posiciones del bot. Al final dice que hacer, en
+orden. Las causas habituales:
+
+- `DEMO_EXECUTION_ENABLED` falta: la rutina solo seguia el papel.
+- Algo Trading apagado en MT5, o MT5 cerrado / sin sesion.
+- La tarea no corre (sesion de Windows cerrada) o un par con precios
+  atrasados (abre su grafico D1 en MT5).
+
+Si todo sale OK y no hay operaciones nuevas, es lo esperado: esta estrategia
+mantiene sus posiciones semanas o meses y solo cambia en los rebalanceos
+(cada 21 dias habiles) o al tocar stop loss / take profit.

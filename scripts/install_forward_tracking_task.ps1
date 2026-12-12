@@ -2,12 +2,12 @@
 param(
     # Bot configuration outside the repository (DEMO_ONLY=True).
     [string]$Config = "",
-    # When the routine runs each week. The tracker always drops the last bar (it
-    # may be forming), so on Monday, after the market reopens, it counts up to
-    # Friday and the weekly summary goes out the next day. On Saturday it would
-    # only count up to Thursday.
-    [ValidateSet("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")]
-    [string]$Day = "Monday",
+    # When the routine runs. "Daily" (the default) keeps the demo account in step
+    # with the paper book every day, so a stop loss, take-profit or rebalance is
+    # mirrored the next morning. The tracker always drops the last bar (it may be
+    # forming), so a weekday name runs it once a week instead.
+    [ValidateSet("Daily", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")]
+    [string]$Day = "Daily",
     [string]$At = "10:00",
     # Worktree pinned at the freeze commit; by default ..\ares-forward-v1.
     [string]$Worktree = "",
@@ -18,11 +18,11 @@ param(
     [switch]$Remove
 )
 
-# Registers a weekly Windows task that runs scripts\run_forward_tracking.ps1.
+# Registers a Windows task (daily by default) that runs scripts\run_forward_tracking.ps1.
 # It runs only while you are logged on, because MT5 needs your desktop session;
 # a run missed while the PC was off starts as soon as it is available. After
 # setx, sign out and back in so the task sees the Telegram variables.
-# Paper tracking only: nothing here reads an account or sends an order.
+# Demo orders are sent only when DEMO_EXECUTION_ENABLED=True (scripts\enable_demo_trading.ps1).
 $ErrorActionPreference = "Stop"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 
@@ -54,11 +54,15 @@ if ($Worktree) {
 if ($Telegram) { $argument += " -Telegram" }
 
 $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $argument -WorkingDirectory $repoRoot
-$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $Day -At $At
+if ($Day -eq "Daily") {
+    $trigger = New-ScheduledTaskTrigger -Daily -At $At
+} else {
+    $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $Day -At $At
+}
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
     -ExecutionTimeLimit (New-TimeSpan -Hours 2)
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings `
-    -Principal $principal -Description "Weekly forward paper tracking (research only, no orders)" -Force | Out-Null
-Write-Host "Scheduled task $TaskName registered: every $Day at $At. Test it now with:"
+    -Principal $principal -Description "Forward value book: paper tracking and demo-only execution" -Force | Out-Null
+Write-Host "Scheduled task $TaskName registered: $Day at $At. Test it now with:"
 Write-Host "  Start-ScheduledTask -TaskName $TaskName"
