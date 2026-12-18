@@ -21,8 +21,9 @@ Hace todo solo y en orden, y se puede repetir cuando quieras:
 2. instala Python, la configuracion y los datos que falten;
 3. pide el token y el chat de Telegram solo si faltan (quedan en Windows, no
    en el repositorio);
-4. abre MetaTrader 5 si esta cerrado y enciende Algo Trading (si hace falta,
-   lo reinicia; las posiciones quedan en el servidor del broker);
+4. abre MetaTrader 5 si esta cerrado, comprueba que la cuenta sea **demo** y
+   solo entonces enciende Algo Trading (si hace falta lo reinicia; las
+   posiciones quedan en el servidor del broker);
 5. activa la ejecucion en la cuenta **demo** conectada (con una cuenta real
    se detiene);
 6. registra la tarea diaria (10:00 y 3 minutos despues de iniciar sesion);

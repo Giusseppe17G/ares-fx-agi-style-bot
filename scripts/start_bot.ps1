@@ -121,9 +121,14 @@ try {
     $checks = Get-Checks
     if (-not (Test-Check $checks "Cuenta es demo")) { Stop-Here "la cuenta conectada en MT5 NO es demo; el bot solo opera en demo" }
     if (-not (Test-Check $checks "Algo Trading encendido")) {
-        Start-Mt5 -RepoRoot $repoRoot -Restart | Out-Null
+        # Only now, with the account verified as DEMO, restart MT5 with Algo Trading on.
+        Start-Mt5 -RepoRoot $repoRoot -EnableAlgoTrading | Out-Null
         Invoke-Doctor @("wait-mt5", "--timeout", "180") | Out-Null
         $checks = Get-Checks
+        if (-not (Test-Check $checks "Cuenta es demo")) {
+            Get-Process -Name "terminal64" -ErrorAction SilentlyContinue | Stop-Process -Force
+            Stop-Here "tras reiniciar, MT5 no esta en una cuenta demo; se cerro MT5 por seguridad"
+        }
         if (-not (Test-Check $checks "Algo Trading encendido")) {
             Stop-Here "Algo Trading sigue apagado. Pulsa el boton 'Algo Trading' en MT5 (queda en verde y se recuerda)"
         }

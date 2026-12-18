@@ -28,5 +28,14 @@ def test_the_master_script_never_unlocks_a_real_account():
 def test_the_routine_starts_mt5_when_it_is_closed():
     text = (ROOT / "scripts" / "run_forward_tracking.ps1").read_text(encoding="ascii")
     assert "mt5_helpers.ps1" in text and "wait-mt5" in text
+    assert "EnableAlgoTrading" not in text  # the unattended path never turns Algo Trading on
     helpers = (ROOT / "scripts" / "mt5_helpers.ps1").read_text(encoding="ascii")
-    assert "Enabled=1" in helpers and "/config:" in helpers
+    plain = helpers.index("if (-not $EnableAlgoTrading)")
+    assert plain < helpers.index("Enabled=1") and plain < helpers.index("/config:")
+
+
+def test_algo_trading_is_turned_on_only_after_the_account_is_verified_demo():
+    text = (ROOT / "scripts" / "start_bot.ps1").read_text(encoding="ascii")
+    enable = text.index("-EnableAlgoTrading")
+    assert text.index('Test-Check $checks "Cuenta es demo"') < enable
+    assert text.index('"Cuenta es demo"', enable) > enable  # checked again after the restart
