@@ -5,3 +5,6 @@
 /tests/mt5/GeneratedCoreIndicatorFixtures.mqh text eol=lf
 /tests/fixtures/native_risk_gate_cases.json text eol=lf
 /tests/mt5/GeneratedRiskGateFixtures.mqh text eol=lf
+
+# Windows batch files need CRLF line endings.
+*.bat text eol=crlf

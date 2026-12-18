@@ -159,3 +159,28 @@ def test_a_paper_trade_the_demo_left_out_is_reported_unless_it_only_waits(tmp_pa
         tmp_path, f"DEMO_EXECUTION_ENABLED=True\nALLOWED_ACCOUNT_LOGINS={LOGIN}\n", routine)
     checks = {check.name: check for check in run_checks(project, config, worktree, DoctorMT5(), NOW)}
     assert checks["Paso demo"].ok is ok
+
+
+def test_wait_for_mt5_returns_once_the_account_answers_or_gives_up():
+    client = DoctorMT5(connects=False)
+    ticks = iter(range(0, 1000, 5))
+    slept = []
+
+    def sleep(seconds):
+        slept.append(seconds)
+        if len(slept) == 2:
+            client.connects = True
+
+    assert forward_doctor.wait_for_mt5(client, 60, sleep=sleep, clock=lambda: next(ticks)) and len(slept) == 2
+    never = DoctorMT5(connects=False)
+    assert not forward_doctor.wait_for_mt5(never, 20, sleep=lambda _: None, clock=lambda: next(ticks))
+    assert not forward_doctor.wait_for_mt5(None, 20)
+
+
+def test_the_diagnosis_can_go_to_telegram_once_and_trimmed(tmp_path):
+    sent = []
+    notifier = SimpleNamespace(send_text=lambda idempotency_key, text: sent.append((idempotency_key, text))
+                               or SimpleNamespace(status="SENT"))
+    assert forward_doctor.send_report("x" * 5000, tmp_path, notifier) == "SENT"
+    key, text = sent[0]
+    assert key.startswith("forward:doctor:") and len(text) < 4096 and text.endswith("(...)")

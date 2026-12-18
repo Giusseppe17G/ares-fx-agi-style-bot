@@ -14,6 +14,8 @@ param(
     [string]$TaskName = "AresForwardTracking",
     # Send the messages; set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID with setx first.
     [switch]$Telegram,
+    # Also run 3 minutes after you log on (after a reboot of the server).
+    [switch]$AtLogon,
     # Delete the scheduled task instead of creating it.
     [switch]$Remove
 )
@@ -54,15 +56,21 @@ if ($Worktree) {
 if ($Telegram) { $argument += " -Telegram" }
 
 $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument $argument -WorkingDirectory $repoRoot
+$triggers = @()
 if ($Day -eq "Daily") {
-    $trigger = New-ScheduledTaskTrigger -Daily -At $At
+    $triggers += New-ScheduledTaskTrigger -Daily -At $At
 } else {
-    $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek $Day -At $At
+    $triggers += New-ScheduledTaskTrigger -Weekly -DaysOfWeek $Day -At $At
+}
+if ($AtLogon) {
+    $logon = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+    $logon.Delay = "PT3M"
+    $triggers += $logon
 }
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew `
     -ExecutionTimeLimit (New-TimeSpan -Hours 2)
 $principal = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
-Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings `
+Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $triggers -Settings $settings `
     -Principal $principal -Description "Forward value book: paper tracking and demo-only execution" -Force | Out-Null
 Write-Host "Scheduled task $TaskName registered: $Day at $At. Test it now with:"
 Write-Host "  Start-ScheduledTask -TaskName $TaskName"

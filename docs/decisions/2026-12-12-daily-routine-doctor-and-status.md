@@ -27,7 +27,16 @@ ninguna operacion. El sistema no permitia saber por que desde fuera:
 3. Mensaje diario "Estado diario" (clave `forward:daily:<dia>`): posiciones
    en papel, posiciones demo del bot y estado de la demo (activa, bloqueada
    con su codigo, o desactivada con el comando para activarla).
-4. `install_forward_tracking_task.ps1` usa `-Day Daily` por defecto.
+4. `install_forward_tracking_task.ps1` usa `-Day Daily` por defecto y acepta
+   `-AtLogon` (3 minutos despues de iniciar sesion).
+5. `INICIAR_BOT.bat` -> `scripts/start_bot.ps1` encadena todo lo anterior sin
+   comandos (entorno, datos de una vez, Telegram, MT5, activacion demo, tarea,
+   rutina y diagnostico). `scripts/mt5_helpers.ps1` abre MT5 sin tocar
+   Algo Trading; solo despues de verificar que la cuenta conectada es demo lo
+   reinicia con una configuracion de inicio que lo enciende (esa opcion
+   tambien dejaria operar a cualquier otro EA del terminal), y vuelve a
+   verificar la cuenta. La rutina diaria abre MT5 si esta cerrado, sin
+   encender Algo Trading, y espera a que conecte (`forward_doctor wait-mt5`).
 
 ## Seguridad
 
