@@ -11,6 +11,30 @@ ordenes, y solo a una cuenta demo; el resto describe operaciones en papel.
   2028-10-26, 2029-10-26, 2030-10-26, 2031-10-26, 2032-10-26, 2033-10-26,
   2034-10-26, 2035-10-26 y 2036-10-26.
 
+## La forma facil: doble clic en `INICIAR_BOT.bat`
+
+En el servidor, haz doble clic en `INICIAR_BOT.bat` (carpeta del proyecto, o
+el acceso directo `INICIAR_BOT` del Escritorio, que se crea la primera vez).
+Hace todo solo y en orden, y se puede repetir cuando quieras:
+
+1. actualiza el codigo (`git pull`);
+2. instala Python, la configuracion y los datos que falten;
+3. pide el token y el chat de Telegram solo si faltan (quedan en Windows, no
+   en el repositorio);
+4. abre MetaTrader 5 si esta cerrado y enciende Algo Trading (si hace falta,
+   lo reinicia; las posiciones quedan en el servidor del broker);
+5. activa la ejecucion en la cuenta **demo** conectada (con una cuenta real
+   se detiene);
+6. registra la tarea diaria (10:00 y 3 minutos despues de iniciar sesion);
+7. corre la rutina y deja el diagnostico en pantalla, en el Escritorio
+   (`Diagnostico_bot.txt`) y en Telegram.
+
+La primera vez el archivo aun no esta en el servidor; trae la version nueva
+una sola vez con `git pull` en la carpeta del proyecto. Despues basta el doble
+clic. La tarea diaria abre MT5 sola si lo encuentra cerrado.
+
+Las secciones de abajo son los mismos pasos a mano.
+
 ## 0. Antes de empezar
 
 - [ ] El bot esta instalado (`docs/GUIA_DE_USO.md`, seccion 2) y la

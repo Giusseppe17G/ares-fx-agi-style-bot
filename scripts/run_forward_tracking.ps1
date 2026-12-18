@@ -39,6 +39,16 @@ if (-not $TestTelegram -and -not (Test-Path -LiteralPath $Worktree -PathType Con
     exit 2
 }
 
+# MT5 must be open for the export and the demo orders: start it when it is closed (after a reboot).
+if (-not $SkipMt5 -and -not $TestTelegram) {
+    . (Join-Path $PSScriptRoot "mt5_helpers.ps1")
+    if (Start-Mt5 -RepoRoot $repoRoot) {
+        # Returns at once when MT5 is already logged in; waits for a terminal that is still starting.
+        $env:PYTHONPATH = "src/python"
+        & $venvPython -m agi_style_forex_bot_mt5.research.daily_fx.forward_doctor wait-mt5 --timeout 180 | Out-Null
+    }
+}
+
 $logDir = Join-Path $repoRoot "data\logs\forward"
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
 $log = Join-Path $logDir "routine-$(Get-Date -Format yyyyMMdd-HHmmss).log"

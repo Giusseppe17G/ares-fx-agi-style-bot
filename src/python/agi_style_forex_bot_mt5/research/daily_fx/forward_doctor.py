@@ -11,6 +11,9 @@ configuration, the MT5 terminal and account, the age of the D1 prices, the
 last routine and its demo step, the paper trades and the demo positions, and
 prints what to fix, in order. It only reads; it never sends an order.
 
+``wait-mt5`` waits until a freshly started terminal answers with a logged-in
+account. ``check --telegram`` also sends the diagnosis to Telegram.
+
 ``enable-demo`` writes ``DEMO_EXECUTION_ENABLED=True`` and adds the connected
 login to ``ALLOWED_ACCOUNT_LOGINS``. It refuses unless the configuration keeps
 ``DEMO_ONLY=True`` and ``LIVE_TRADING_APPROVED=False`` and the terminal is
@@ -29,7 +32,8 @@ from pathlib import Path
 import re
 import shutil
 import sys
-from typing import Any, Sequence
+import time
+from typing import Any, Callable, Sequence
 
 from ...config import load_config
 from ...execution.release_policy import ACCOUNT_TRADE_MODE_DEMO
@@ -39,6 +43,7 @@ SYMBOLS = ("AUDUSD", "USDCAD", "USDCHF", "USDDKK", "GBPUSD", "USDJPY", "USDNOK",
 PLAN_FILE = Path("docs/research/daily_fx_value_forward_v1/plan.json")
 MAX_PRICE_AGE_DAYS = 4  # a Friday bar is still current on Monday and Tuesday
 MAX_ROUTINE_AGE_HOURS = 30  # the task runs every day
+TELEGRAM_LIMIT = 3900  # Telegram refuses messages over 4096 characters
 TIMEFRAME_D1 = 16408  # MetaTrader5.TIMEFRAME_D1
 WAIT_REASONS = ("LEVELS_INVALID", "SPREAD_TOO_WIDE")  # retried by the next routine
 
@@ -208,6 +213,39 @@ def render(checks: Sequence[Check]) -> str:
     return "\n".join(lines)
 
 
+def send_report(text: str, project: Path, notifier: Any | None = None) -> str:
+    """Send the diagnosis to Telegram (once per run); returns the delivery status."""
+
+    if notifier is None:
+        from ...telemetry.database import TelemetryDatabase
+        from ...telemetry.telegram_notifier import TelegramNotifier
+
+        notifier = TelegramNotifier.from_env(
+            database=TelemetryDatabase(project / "data" / "sqlite" / "forward_telegram.sqlite3"), enabled=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d-%H%M%S")
+    body = text if len(text) <= TELEGRAM_LIMIT else text[:TELEGRAM_LIMIT] + "\n(...)"
+    return notifier.send_text(idempotency_key=f"forward:doctor:{stamp}", text="🩺 " + body).status
+
+
+def wait_for_mt5(client: Any, timeout_seconds: float, sleep: Callable[[float], None] = time.sleep,
+                 clock: Callable[[], float] = time.monotonic) -> bool:
+    """Wait until the terminal answers with a logged-in account (after starting MT5)."""
+
+    if client is None:
+        return False
+    deadline = clock() + timeout_seconds
+    while True:
+        if client.initialize():
+            try:
+                if client.account_info() is not None:
+                    return True
+            finally:
+                client.shutdown()
+        if clock() >= deadline:
+            return False
+        sleep(5.0)
+
+
 # --- enable-demo ----------------------------------------------------------------------------------------------
 
 
@@ -274,6 +312,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     check.add_argument("--worktree", type=Path)
     check.add_argument("--config", type=Path, required=True)
     check.add_argument("--json", action="store_true", help="print JSON instead of text")
+    check.add_argument("--telegram", action="store_true", help="also send the diagnosis to Telegram")
+    wait = commands.add_parser("wait-mt5", help="wait until MT5 answers with a logged-in account")
+    wait.add_argument("--timeout", type=float, default=120.0)
     enable = commands.add_parser("enable-demo", help="turn on demo execution for the connected demo account")
     enable.add_argument("--config", type=Path, required=True)
     enable.add_argument("--login", type=int, help="demo login; by default the account connected in MT5")
@@ -282,9 +323,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         project = args.project.resolve()
         worktree = (args.worktree or project.parent / "ares-forward-v1").resolve()
         checks = run_checks(project, args.config, worktree, _mt5_client())
-        print(json.dumps([asdict(item) for item in checks], ensure_ascii=False, indent=2) if args.json
-              else render(checks))
+        text = render(checks)
+        print(json.dumps([asdict(item) for item in checks], ensure_ascii=False, indent=2) if args.json else text)
+        if args.telegram:
+            try:
+                status = send_report(text, project)
+            except Exception as error:  # the diagnosis on screen still stands
+                status = f"{type(error).__name__}: {error}"
+            print(f"Telegram: {status}", file=sys.stderr)
         return 0 if all(item.ok for item in checks) else 1
+    if args.command == "wait-mt5":
+        connected = wait_for_mt5(_mt5_client(), args.timeout)
+        print(json.dumps({"mt5_connected": connected}))
+        return 0 if connected else 3
     try:
         result = enable_demo(args.config, _mt5_client(), args.login)
     except (OSError, ValueError, RuntimeError) as error:
